@@ -214,8 +214,20 @@ void SparsityPattern::insert(std::span<const std::int32_t> rows,
   const std::int32_t max_row
       = _index_maps[0]->size_local() + _index_maps[0]->num_ghosts() - 1;
 
-  _cache_rows.reserve(_cache_rows.size() + rows.size() * cols.size());
-  _cache_cols.reserve(_cache_cols.size() + rows.size() * cols.size());
+  // Grow the cache geometrically. reserve() allocates exactly the
+  // requested capacity, so reserving size() + n on every call would
+  // reallocate and copy the whole cache each time, making insertion
+  // O(size) per call and O(size^2) over an assembly sweep.
+  if (const std::size_t required
+      = _cache_rows.size() + rows.size() * cols.size();
+      required > _cache_rows.capacity())
+  {
+    const std::size_t capacity
+        = std::max(required, 2 * _cache_rows.capacity());
+    _cache_rows.reserve(capacity);
+    _cache_cols.reserve(capacity);
+  }
+
   for (std::int32_t row : rows)
   {
     if (row > max_row or row < 0)
